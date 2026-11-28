@@ -61,11 +61,12 @@
   body.desk #deskView { display: block; }
   #deskFrame2, body.desktot #deskFrame { display: none; }  /* 🧰 をもう一度押すと totochi の claude-desk に切り替え */
   body.desktot #deskFrame2 { display: block; }
-  /* 会社のモード（tonzura に届かない）：🧰 と ⚙ だけ。🧰 は会社の claude-desk */
-  body.office .modebar button:not([data-mode="desk"]):not([data-mode="input"]) { display: none; }
-  body.office .modebar [data-mode="desk"] { flex: 1 1 0; }
-  body.office .modebar [data-mode="desk"]::after { content: " 会社の claude-desk"; font-size: 0.85em; color: #8cf; }
+  /* 会社のモード（tonzura に届かない）：上の段も出さず、会社の claude-desk を画面いっぱいに */
+  body.office .modebar { display: none; }
   body.office #deskFrame { display: block; }
+  #officeSet { display: none; position: absolute; inset: 0; padding: 1.2em; background: #111; color: #ddd; font: 16px sans-serif; }
+  #officeSet input { width: 100%; font-size: 16px; padding: 8px; margin: 0.6em 0; box-sizing: border-box; }
+  body.office.officenone #officeSet { display: block; }
   body.office #deskFrame2 { display: none; }
   body.desktot .modebar [data-mode="desk"]::after { content: " totochi"; font-size: 0.75em; color: #fc6; }
   .modebar [data-mode="desk"] { flex: 0 0 auto; padding: 9px 8px; }
@@ -301,7 +302,9 @@
 </table>
 </div>
 <div id="qr"><div id="qrImg"></div><div id="qrUrl"></div><div style="color:#888;font-size:13px">タップで閉じる</div></div>
-<div id="deskView"><iframe id="deskFrame" title="claude-desk" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe><iframe id="deskFrame2" title="claude-desk（totochi）" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe></div>
+<div id="deskView"><iframe id="deskFrame" title="claude-desk" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe><iframe id="deskFrame2" title="claude-desk（totochi）" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe>
+<div id="officeSet">🏢 会社のモード（tonzura に届きません）<br>会社の claude-desk の URL（合言葉の ?t= 付き。スマホのブラウザで開いているものを貼る。このスマホにだけ覚える）
+<input id="officeUrl" type="url" placeholder="https://192.168.2.…:8771/?t=…"><button id="officeOk">開く</button></div></div>
 <div id="atView"><iframe id="atFrame" title="autotube" allow="clipboard-read; clipboard-write; accelerometer; gyroscope"></iframe></div>
 <div id="bmView"><iframe id="bmFrame" title="ブックマーク" allow="accelerometer; gyroscope"></iframe><div id="bmPad"><div id="bmSwitch"><span class="sw">‹ <b id="bmSwM">🖱 マウス</b><b id="bmSwK">⌨ キーボード</b> ›</span></div></div></div>
 <div id="testView">
@@ -478,6 +481,7 @@
   // モード切り替え：autotube（web.py、既定ポート 8766）の画面を iframe で全体に出す。合言葉は共通
   const AUTOTUBE_PORT = location.protocol === "https:" ? 8776 : 8766;  // HTTPS のページの中に http のページは出せない
   function setMode(mode) {
+    if (office) mode = "desk";  // 会社のモードでは claude-desk だけ（振る・はたくで移らない）
     // 使わない設定なら 🧰 claude-desk へ。ただし URL の ?mode=test で開いたときはそのまま（claude-desk が使えないときの逃げ道）
     if (mode === "test" && document.body.classList.contains("noclaude") && new URLSearchParams(location.search).get("mode") !== "test") mode = "desk";
     document.body.classList.toggle("at", mode === "at");
@@ -512,7 +516,8 @@
     if (office) {
       const f = $("deskFrame"); let u = "";
       try { u = localStorage.getItem("officeDesk") || ""; } catch (e) {}
-      if (!u) { f.removeAttribute("src"); f.srcdoc = `<p style="color:#ccc;font:16px sans-serif;padding:1em">🏢 会社のモードです（tonzura に届きません）。⚙ に会社の claude-desk の URL（合言葉付き）を入れてください</p>`; return; }
+      document.body.classList.toggle("officenone", !u);
+      if (!u) return;  // URL の欄（#officeSet）を出す
       if (f.dataset.office !== u) { f.removeAttribute("srcdoc"); f.dataset.office = u; f.src = u; }
       return;
     }
@@ -559,6 +564,12 @@
   officeCheck();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) officeCheck(); });
   try { $("officeDesk").value = localStorage.getItem("officeDesk") || ""; } catch (e) {}
+  $("officeOk").onclick = () => {
+    const v = $("officeUrl").value.trim();
+    if (!/^https:\/\//.test(v)) { alert("https:// から始まる URL を入れてください"); return; }
+    try { localStorage.setItem("officeDesk", v); } catch (er) {}
+    $("officeDesk").value = v; deskLoad();
+  };
   $("officeDesk").addEventListener("change", (e) => {
     const v = e.target.value.trim();
     if (v && !/^https:\/\//.test(v)) { alert("https:// から始まる URL を入れてください"); return; }
