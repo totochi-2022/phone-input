@@ -1309,6 +1309,12 @@ class Handler(BaseHTTPRequestHandler):
                         for c in reversed(hold):
                             ukbd.hold(c, False)
                     return self._reply(200, b"ok")
+                if api == "wake":  # 家の PC（totochi）を起こす（wake-totochi。起きたらずんだもんが知らせる）
+                    w = Path.home() / ".local/bin/wake-totochi"
+                    z = Path.home() / ".local/bin/zunda"
+                    subprocess.Popen(["sh", "-c", f'"{w}" && "{z}" say "ととちが起きたのだ"'], stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                    return self._reply(200, b"ok")
                 if api not in ("tabs", "video", "jump", "fullscreen"):
                     return self._reply(400, b"bad api")
                 req = urllib.request.Request("http://127.0.0.1:8766/api/" + api, method="POST",
