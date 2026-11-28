@@ -1075,6 +1075,9 @@ class Handler(BaseHTTPRequestHandler):
                 socket.create_connection(("192.168.0.202", 8771), timeout=1.5).close()
             except OSError:
                 global _wake_at
+                if subprocess.run(["ping", "-c1", "-W1", "192.168.0.202"], capture_output=True).returncode == 0:
+                    # 起きている（ping は返る）のに claude-desk に届かない → 起こしても無駄なので、そう返す
+                    return self._reply(502, json.dumps({"error": "totochi は起きていますが claude-desk（8771）に届きません。totochi の Tailscale の「Use Tailscale subnets」がオンだと返事が Tailscale に流れて届きません（tailscale set --accept-routes=false）。または claude-desk（WSL）が止まっています"}, ensure_ascii=False).encode(), "application/json")
                 if time.time() - _wake_at > 90:
                     _wake_at = time.time()
                     subprocess.Popen([str(Path.home() / ".local/bin/wake-totochi")], stdout=subprocess.DEVNULL,

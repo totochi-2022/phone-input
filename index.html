@@ -531,7 +531,7 @@
         deskWaitT = setTimeout(go, 4000); return;
       }
       deskWaitT = 0;
-      if (!r.ok) throw r.status;
+      if (!r.ok) { let m = r.status; try { m = (await r.json()).error || m; } catch (e) {} throw m; }
       const d = await r.json(); f.removeAttribute("srcdoc"); f.src = d.url;
     }).catch((e) => { deskWaitT = 0; f.srcdoc = `<p style="color:#ccc">claude-desk が開けません（${e}）。🧰 を 2 回押すとやり直します</p>`; });
     go();
