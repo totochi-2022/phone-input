@@ -61,6 +61,12 @@
   body.desk #deskView { display: block; }
   #deskFrame2, body.desktot #deskFrame { display: none; }  /* 🧰 をもう一度押すと totochi の claude-desk に切り替え */
   body.desktot #deskFrame2 { display: block; }
+  /* 会社のモード（tonzura に届かない）：🧰 と ⚙ だけ。🧰 は会社の claude-desk */
+  body.office .modebar button:not([data-mode="desk"]):not([data-mode="input"]) { display: none; }
+  body.office .modebar [data-mode="desk"] { flex: 1 1 0; }
+  body.office .modebar [data-mode="desk"]::after { content: " 会社の claude-desk"; font-size: 0.85em; color: #8cf; }
+  body.office #deskFrame { display: block; }
+  body.office #deskFrame2 { display: none; }
   body.desktot .modebar [data-mode="desk"]::after { content: " totochi"; font-size: 0.75em; color: #fc6; }
   .modebar [data-mode="desk"] { flex: 0 0 auto; padding: 9px 8px; }
   #atView iframe { width: 100%; height: 100%; border: 0; background: #111; }
@@ -339,6 +345,7 @@
 <h2>設定</h2>
 <h3 style="font-size:15px;color:#8ab4ff;margin:14px 0 6px">🤖 Claude に頼む</h3>
 <div class="opts" style="display:flex;flex-direction:column;gap:10px;font-size:15px">
+  <label>🏢 会社の claude-desk の URL（合言葉付き。tonzura に届かない所でアプリを開くと「会社のモード」になり、🧰 にこれを開く。このスマホにだけ覚える）<br><input id="officeDesk" type="url" placeholder="https://192.168.2.…:8771/?t=…" style="width:100%"></label><br>
   <label><input type="checkbox" id="useClaude"> 「🤖 Claude に頼む」を使う（外すと上の段から隠して 🧰 claude-desk を広く、はたくも 🧰 へ。ここで戻せる。claude-desk が使えないときは URL に ?mode=test を付けて開くとこの画面が出る）</label>
   <label><input type="checkbox" id="voSpeak"> 返事をずんだもんが読む</label>
   <div>読む場所：<label><input type="radio" name="voOut" value="phone"> スマホ</label>　<label><input type="radio" name="voOut" value="tv"> テレビ</label></div>
@@ -493,14 +500,22 @@
       fitViews();
       $("bmFrame").src = `${location.protocol}//${location.hostname}:${AUTOTUBE_PORT}/bookmarks?nohead=1&t=${encodeURIComponent(token)}`;
     }
-    try { localStorage.setItem("mode", mode); } catch (e) {}
+    if (!office) try { localStorage.setItem("mode", mode); } catch (e) {}  // 会社のモードの 🧰 は覚えない
   }
   // claude-desk：tonzura（この PC）と totochi（家の PC、寝ていれば起こす）。枠は 2 つ持ち、見せる方だけ切り替える
   let deskTot = false;
   try { deskTot = localStorage.getItem("deskPc") === "totochi"; } catch (e) {}
   document.body.classList.toggle("desktot", deskTot);
   let deskWaitT = 0;
+  let office = false;  // 会社のモード（tonzura に届かない）
   function deskLoad() {
+    if (office) {
+      const f = $("deskFrame"); let u = "";
+      try { u = localStorage.getItem("officeDesk") || ""; } catch (e) {}
+      if (!u) { f.removeAttribute("src"); f.srcdoc = `<p style="color:#ccc;font:16px sans-serif;padding:1em">🏢 会社のモードです（tonzura に届きません）。⚙ に会社の claude-desk の URL（合言葉付き）を入れてください</p>`; return; }
+      if (f.dataset.office !== u) { f.removeAttribute("srcdoc"); f.dataset.office = u; f.src = u; }
+      return;
+    }
     const f = $(deskTot ? "deskFrame2" : "deskFrame"), pc = deskTot ? "&pc=totochi" : "";
     if (f.src || (deskTot && deskWaitT)) return;
     const t0 = Date.now();
@@ -516,7 +531,7 @@
     go();
   }
   document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
-    if (b.dataset.mode === "desk" && document.body.classList.contains("desk")) {  // 開いているときにもう一度 → PC を切り替え
+    if (b.dataset.mode === "desk" && document.body.classList.contains("desk") && !office) {  // 開いているときにもう一度 → PC を切り替え
       deskTot = !deskTot; document.body.classList.toggle("desktot", deskTot);
       try { localStorage.setItem("deskPc", deskTot ? "totochi" : "tonzura"); } catch (e) {}
       const f = $(deskTot ? "deskFrame2" : "deskFrame"); if (f.hasAttribute("srcdoc") && !deskWaitT) { f.removeAttribute("srcdoc"); f.removeAttribute("src"); }
@@ -530,6 +545,26 @@
   savedMode = new URLSearchParams(location.search).get("mode") || savedMode;  // ?mode=test などで最初の画面を選べる
   if (savedMode === "input" && !new URLSearchParams(location.search).get("mode")) savedMode = "bm";  // 前の「入力」はブックマークへ
   setMode(savedMode);
+  // tonzura に届くか確かめる（届かなければ会社のモード。アプリの画面は Service Worker が覚えたものが出ている）
+  function homeProbe() {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 2500);
+    return fetch(`/info?t=${encodeURIComponent(token)}`, { signal: ac.signal, cache: "no-store" }).then((r) => r.ok || r.status === 403, () => false).finally(() => clearTimeout(tm));
+  }
+  function officeCheck() {
+    homeProbe().then((home) => {
+      if (home && office) { location.reload(); return; }  // 家に戻った
+      if (!home && !office) { office = true; document.body.classList.add("office"); setMode("desk"); }
+    });
+  }
+  officeCheck();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) officeCheck(); });
+  try { $("officeDesk").value = localStorage.getItem("officeDesk") || ""; } catch (e) {}
+  $("officeDesk").addEventListener("change", (e) => {
+    const v = e.target.value.trim();
+    if (v && !/^https:\/\//.test(v)) { alert("https:// から始まる URL を入れてください"); return; }
+    try { localStorage.setItem("officeDesk", v); } catch (er) {}
+    if (office) deskLoad();
+  });
 
   // 試し：音声認識（Chrome の Web Speech API、HTTPS のときだけ使える）で聞き取って、テレビに打つ（/type）か、常駐の Claude に頼む（/claude）
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
