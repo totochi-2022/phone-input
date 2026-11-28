@@ -68,6 +68,7 @@
   #officeSet input { width: 100%; font-size: 16px; padding: 8px; margin: 0.6em 0; box-sizing: border-box; }
   body.office.officenone #officeSet { display: block; }
   body.office #deskFrame2 { display: none; }
+  .modebar [data-mode="desk"]::after { content: " tonzura"; font-size: 0.75em; color: #8cf; }  /* 今開く claude-desk の PC */
   body.desktot .modebar [data-mode="desk"]::after { content: " totochi"; font-size: 0.75em; color: #fc6; }
   .modebar [data-mode="desk"] { flex: 0 0 auto; padding: 9px 8px; }
   #atView iframe { width: 100%; height: 100%; border: 0; background: #111; }
@@ -114,7 +115,7 @@
   .modebar [data-mode="test"] { flex: 1.6 1 0; }
   body.noclaude .modebar [data-mode="test"] { display: none; }  /* ⚙ で「🤖 Claude に頼む」を使わない（claude-desk を使う） */
   body.noclaude .modebar [data-mode="desk"] { flex: 1.6 1 0; padding: 9px 4px; }  /* 空いたぶん 🧰 を広く */
-  body.noclaude .modebar [data-mode="desk"]::after { content: " claude-desk"; font-size: 0.85em; }
+  body.noclaude .modebar [data-mode="desk"]::after { content: " tonzura"; font-size: 0.85em; }
   body.noclaude.desktot .modebar [data-mode="desk"]::after { content: " totochi"; color: #fc6; }
   .modebar [data-mode="input"] { flex: 0 0 auto; padding: 9px 12px; }
   .vo { padding: 14px 8px; font-size: 19px; border-radius: 12px; }
@@ -254,7 +255,7 @@
 <tr><td>英／あ</td><td>テレビの日本語入力をオフ／オン（PC キーボードの英字がひらがなになるとき）</td></tr>
 <tr><td>🎤</td><td>聞き取った文字を欄に入れるだけ。直してから「送信」</td></tr>
 <tr><td>🤖 Claude に頼む</td><td>1 回目に押す＝聞き始める。話し終わって 2 回目：短く押す＝割り込まずに頼む、長押し（0.5 秒で震えてすぐ終わる）＝割り込んで今すぐ読ませる。読み上げ・端末への切り替えは ⚙</td></tr>
-<tr><td>振る</td><td>はたく（手前・奥へ倒す）＝🤖 Claude に頼むへ（⚙ で使わない設定なら 🧰 claude-desk へ）、ひねる（縦の軸で手首を返す）＝▶ autotube へ、立てたまま 2 回回す（1.5 秒以内）＝🎮 操作へ。🎮 操作の画面では 回す（1 回）・背中をトンと叩くで マウス⇔キーボード（ひねるは操作の画面でも ▶ autotube へ）（⚙ でオンオフ。移ると震える：Claude＝長く 1 回、操作＝短く 2 回、autotube＝短く 3 回）</td></tr>
+<tr><td>振る</td><td>はたく（手前・奥へ倒す）＝🤖 Claude に頼むへ（⚙ で使わない設定なら 🧰 claude-desk へ。🧰 claude-desk の画面でははたくと tonzura ⇔ totochi を入れ替え、🧰 をもう一度押しても同じ）、ひねる（縦の軸で手首を返す）＝▶ autotube へ、立てたまま 2 回回す（1.5 秒以内）＝🎮 操作へ。🎮 操作の画面では 回す（1 回）・背中をトンと叩くで マウス⇔キーボード（ひねるは操作の画面でも ▶ autotube へ）（⚙ でオンオフ。移ると震える：Claude＝長く 1 回、操作＝短く 2 回、autotube＝短く 3 回）</td></tr>
 <tr><td>送信</td><td>短く押す＝文字だけ打つ、長押し（0.5 秒で震えてすぐ送る）＝文字のあとに Enter。欄が空で長押しなら Enter だけ</td></tr>
 </table>
 <h3>窓・タブ（F7・F8・かな）</h3>
@@ -535,13 +536,14 @@
     }).catch((e) => { deskWaitT = 0; f.srcdoc = `<p style="color:#ccc">claude-desk が開けません（${e}）。🧰 を 2 回押すとやり直します</p>`; });
     go();
   }
+  function deskSwap() {  // claude-desk の tonzura ⇔ totochi（🧰 をもう一度・claude-desk の画面ではたく）
+    deskTot = !deskTot; document.body.classList.toggle("desktot", deskTot);
+    try { localStorage.setItem("deskPc", deskTot ? "totochi" : "tonzura"); } catch (e) {}
+    const f = $(deskTot ? "deskFrame2" : "deskFrame"); if (f.hasAttribute("srcdoc") && !deskWaitT) { f.removeAttribute("srcdoc"); f.removeAttribute("src"); }
+    deskLoad();
+  }
   document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
-    if (b.dataset.mode === "desk" && document.body.classList.contains("desk") && !office) {  // 開いているときにもう一度 → PC を切り替え
-      deskTot = !deskTot; document.body.classList.toggle("desktot", deskTot);
-      try { localStorage.setItem("deskPc", deskTot ? "totochi" : "tonzura"); } catch (e) {}
-      const f = $(deskTot ? "deskFrame2" : "deskFrame"); if (f.hasAttribute("srcdoc") && !deskWaitT) { f.removeAttribute("srcdoc"); f.removeAttribute("src"); }
-      deskLoad(); return;
-    }
+    if (b.dataset.mode === "desk" && document.body.classList.contains("desk") && !office) { deskSwap(); return; }  // 開いているときにもう一度 → PC を切り替え
     setMode(b.dataset.mode);
   }; });
   movePad(true);  // 文字の欄・マウス・キーボードはブックマークの画面の下にずっと置く（入力の画面はやめた。⚙ は設定だけ）
@@ -2081,6 +2083,11 @@
       // はたく（手前・奥へ倒す。Android の Chrome では α）を 1 回 → 🤖 Claude に頼む
       if (!spin && ra > TH * 25 && ra > rb && ra > rg) {
         spin = true; spins = []; peaks = { x: [], y: [] }; cool = now + 1200;
+        if (document.body.classList.contains("desk") && !office) {  // claude-desk の画面では tonzura ⇔ totochi を入れ替え
+          deskSwap(); buzz(deskTot ? [80, 60, 80] : [80]);  // totochi＝短く 2 回、tonzura＝短く 1 回
+          clog("motion", "振って移る：はたく → claude-desk を " + (deskTot ? "totochi" : "tonzura") + " に" + buzzNote);
+          return;
+        }
         buzz([250]);
         clog("motion", "振って移る：はたく → 🤖 Claude に頼む" + buzzNote);
         setMode("test");
