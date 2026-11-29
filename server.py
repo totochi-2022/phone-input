@@ -1134,7 +1134,11 @@ class Handler(BaseHTTPRequestHandler):
                 for op in data.get("ops", []):  # 押す・離す・ダブルクリックなど。移動のあとに順に実行
                     mouse_op(op)
             elif path == "/claude":  # 音声で頼む：常駐の Claude（~/work/howm、dtach の中）の入力欄に打ち込んで送る（tonzura だけ）
-                text = " ".join(str(data.get("text", "")).split())  # 改行は空白に（途中で送信されないように）
+                raw = str(data.get("text", "")).replace("\r\n", "\n").replace("\r", "\n").strip()
+                # 改行のある文（ほかの PC の Claude の定型 <!-- desk:… --> の 2 行目・3 行目など）は、貼り付け（bracketed paste）で送って
+                # 改行を残す。改行の無い文は今まで通り（空白をつめる）
+                multi = "\n" in raw
+                text = "\n".join(ln.rstrip() for ln in raw.split("\n")) if multi else " ".join(raw.split())
                 photos = [p for p in data.get("photos", []) if str(p).startswith(str(PHOTO_DIR) + "/") and Path(p).is_file()]
                 if photos:  # 写真の場所を文の後ろに。Claude は「📷 写真:」の場所を開いて見る
                     text = (text + " " if text else "写真を送ります。 ") + "📷 写真: " + " ".join(photos)
@@ -1159,8 +1163,12 @@ class Handler(BaseHTTPRequestHandler):
                                              "」。端末で消すか送ってから、もう一度").encode())
                 since = time.time()
                 # 文字と Enter を分けて送る（一緒に送ると貼り付けの扱いになり、送信されないことがある）。操作キーは Ctrl+X Ctrl+S だけ
-                subprocess.run(["dtach", "-p", sock], input=text.encode(), check=True)
-                time.sleep(0.4)
+                if multi:  # 端末への貼り付けと同じ形。中の改行で送信されない
+                    subprocess.run(["dtach", "-p", sock], input=b"\x1b[200~" + text.replace("\x1b", "").encode() + b"\x1b[201~", check=True)
+                    time.sleep(0.8)
+                else:
+                    subprocess.run(["dtach", "-p", sock], input=text.encode(), check=True)
+                    time.sleep(0.4)
                 subprocess.run(["dtach", "-p", sock], input=b"\x18\x13" if busy else b"\r", check=True)
                 wf = Path.home() / ".local/bin/win-focus"  # 「送ったら端末へ」のときだけテレビを端末（ttyd）のタブへ（F7＋T と同じ）
                 if data.get("jump") and wf.exists():
