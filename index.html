@@ -305,7 +305,9 @@
 <div id="qr"><div id="qrImg"></div><div id="qrUrl"></div><div style="color:#888;font-size:13px">タップで閉じる</div></div>
 <div id="deskView"><iframe id="deskFrame" title="claude-desk" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe><iframe id="deskFrame2" title="claude-desk（totochi）" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe>
 <div id="officeSet">🏢 会社のモード（tonzura に届きません）<br>会社の claude-desk の URL（合言葉の ?t= 付き。スマホのブラウザで開いているものを貼る。このスマホにだけ覚える）
-<input id="officeUrl" type="url" placeholder="https://192.168.2.…:8771/?t=…"><button id="officeOk">開く</button></div></div>
+<input id="officeUrl" type="url" placeholder="https://192.168.2.…:8771/?t=…"><button id="officeOk">開く</button>
+<div style="margin-top:1.5em;display:flex;gap:0.6em;flex-wrap:wrap"><button id="officeRetry">🔄 もう一度 tonzura を探す</button><button id="officeHome">🏠 家のモードで開く</button></div>
+<div id="officeMsg" style="margin-top:0.6em;color:#fc6"></div></div></div>
 <div id="atView"><iframe id="atFrame" title="autotube" allow="clipboard-read; clipboard-write; accelerometer; gyroscope"></iframe></div>
 <div id="bmView"><iframe id="bmFrame" title="ブックマーク" allow="accelerometer; gyroscope"></iframe><div id="bmPad"><div id="bmSwitch"><span class="sw">‹ <b id="bmSwM">🖱 マウス</b><b id="bmSwK">⌨ キーボード</b> ›</span></div></div></div>
 <div id="testView">
@@ -557,12 +559,25 @@
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 2500);
     return fetch(`/info?t=${encodeURIComponent(token)}`, { signal: ac.signal, cache: "no-store" }).then((r) => r.ok || r.status === 403, () => false).finally(() => clearTimeout(tm));
   }
+  let forceHome = false;  // 「🏠 家のモードで開く」を押した（届かなくても会社のモードに入らない。読み直すまで）
   function officeCheck() {
-    homeProbe().then((home) => {
-      if (home && office) { location.reload(); return; }  // 家に戻った
-      if (!home && !office) { office = true; document.body.classList.add("office"); setMode("desk"); }
+    return homeProbe().then((home) => {
+      if (home && office) { location.reload(); return home; }  // 家に戻った
+      if (!home && !office && !forceHome) { office = true; document.body.classList.add("office"); setMode("desk"); }
+      return home;
     });
   }
+  $("officeRetry").onclick = () => {
+    $("officeMsg").textContent = "探しています…";
+    officeCheck().then((home) => { if (!home) $("officeMsg").textContent = `見つかりません（${new Date().toLocaleTimeString()}）。外なら Tailscale はオン？`; });
+  };
+  $("officeHome").onclick = () => {  // 会社のモードを外して家のモードの画面に（届かないタブは失敗の表示になる）
+    forceHome = true; office = false;
+    document.body.classList.remove("office", "officenone");
+    const f = $("deskFrame"); if (f.dataset.office) { delete f.dataset.office; f.removeAttribute("src"); }
+    let m = "bm"; try { m = localStorage.getItem("mode") || "bm"; } catch (e) {}
+    setMode(m);
+  };
   officeCheck();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) officeCheck(); });
   try { $("officeDesk").value = localStorage.getItem("officeDesk") || ""; } catch (e) {}
