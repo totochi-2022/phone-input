@@ -564,7 +564,7 @@
   // 会社のモードに入るのは、会社の claude-desk（⚙ の URL）に届くときだけ（会社の LAN の中でしか届かないので、それが会社にいる印）。
   // tonzura に届かないだけ（電車・トンネル・Tailscale が切れた）では入らず、上に「つながっていない」の帯を出して 4 秒ごとに探し、
   // 戻ったら止まっていた枠（claude-desk・autotube・ブックマーク）を読み直す（前は届かないだけで会社のモードに入っていた。2026-12-03 新幹線）
-  let lost = 0, lostT = 0, probing = false;
+  let lost = 0, lostT = 0, probing = false, failN = 0;
   function officeProbe() {  // 会社の claude-desk のサーバーに届くか（合言葉は付けない。no-cors なので中身は見ず、つながったかだけ）
     let o = ""; try { o = new URL(localStorage.getItem("officeDesk") || "").origin; } catch (e) { return Promise.resolve(false); }
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 3000);
@@ -594,22 +594,25 @@
     try {
       const home = await homeProbe(lost ? 5000 : 3000);
       if (home && office) { location.reload(); return home; }  // 家に戻った
-      if (home) { setLost(false); return home; }
+      if (home) { failN = 0; setLost(false); return home; }
       if (!office && !forceHome && await officeProbe()) {  // 会社の LAN の中
         setLost(false); office = true; document.body.classList.add("office"); setMode("desk"); return home;
       }
-      if (!office) setLost(true);
+      if (!office) {  // 1 回だけの取りこぼし（電波の切り替えの一瞬）では帯も読み直しもしない。続けて 2 回届かなかったら
+        failN++;
+        if (failN >= 2 || lost) setLost(true); else { clearTimeout(lostT); lostT = setTimeout(() => officeCheck(), 4000); }
+      }
       return home;
     } finally { probing = false; }
   }
   // totochi の claude-desk（🧰 の橙）は tonzura を通って別の道で届くので、tonzura に届いていても totochi だけ途切れることがある。
   // 開いている間は totochi にも届くか見て、途切れたあと戻ったら totochi の枠を読み直す（外で途切れたあと固まっていた。2026-12-03）
-  let totLost = false;
+  let totFail = 0;
   function totCheck() {
     const f = $("deskFrame2"); if (!deskTot || !document.body.classList.contains("desk") || !f.src || f.hasAttribute("srcdoc")) return;
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
     fetch(new URL(f.src).origin + "/", { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(() => true, () => false).finally(() => clearTimeout(tm))
-      .then((ok) => { if (!ok) totLost = true; else if (totLost) { totLost = false; f.src = f.src; } });
+      .then((ok) => { if (!ok) totFail++; else { if (totFail >= 2) f.src = f.src; totFail = 0; } });  // 続けて 2 回届かなかったあと戻ったら
   }
   setInterval(() => { if (!document.hidden && !office && !lost) { officeCheck(); totCheck(); } }, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !office) totCheck(); });  // 見ている間は 15 秒ごとに届くか確かめる
