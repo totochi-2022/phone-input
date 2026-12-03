@@ -304,7 +304,7 @@
 </div>
 <div id="qr"><div id="qrImg"></div><div id="qrUrl"></div><div style="color:#888;font-size:13px">タップで閉じる</div></div>
 <div id="deskView"><iframe id="deskFrame" title="claude-desk" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe><iframe id="deskFrame2" title="claude-desk（totochi）" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe>
-<div id="netBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:50;background:#a33;color:#fff;font-size:13px;padding:3px 8px;text-align:center"></div>
+<div id="netBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:50;background:#a33;color:#fff;font-size:13px;padding:3px 8px;text-align:center"><span id="netMsg"></span> <button id="netOffice" style="font-size:12px;padding:1px 6px">🏢 会社のモード</button></div>
 <div id="officeSet">🏢 会社のモード（tonzura に届きません）<br>会社の claude-desk の URL（合言葉の ?t= 付き。スマホのブラウザで開いているものを貼る。このスマホにだけ覚える）
 <input id="officeUrl" type="url" placeholder="https://192.168.2.…:8771/?t=…"><button id="officeOk">開く</button>
 <div style="margin-top:1.5em;display:flex;gap:0.6em;flex-wrap:wrap"><button id="officeRetry">🔄 もう一度 tonzura を探す</button><button id="officeHome">🏠 家のモードで開く</button></div>
@@ -561,11 +561,15 @@
     return fetch(`/info?t=${encodeURIComponent(token)}`, { signal: ac.signal, cache: "no-store" }).then((r) => r.ok || r.status === 403, () => false).finally(() => clearTimeout(tm));
   }
   let forceHome = false;  // 「🏠 家のモードで開く」を押した（届かなくても会社のモードに入らない。読み直すまで）
-  // 会社のモードに入るのは、開いてから一度も tonzura に届いていないときだけ（3 回続けて届かない）。
-  // 一度届いたあとで切れたのは電車・トンネルなどの途切れとみて、上に「つながっていない」の帯を出して 4 秒ごとに探し、
-  // 戻ったら止まっていた枠（claude-desk・autotube・ブックマーク）を読み直す（前は 1 回 2.5 秒届かないだけで会社のモードに入り、
-  // 切れたあとはリモコンを開き直さないと戻らなかった。2026-12-03 新幹線）
-  let homeSeen = false, lost = 0, lostT = 0, probing = false;
+  // 会社のモードに入るのは、会社の claude-desk（⚙ の URL）に届くときだけ（会社の LAN の中でしか届かないので、それが会社にいる印）。
+  // tonzura に届かないだけ（電車・トンネル・Tailscale が切れた）では入らず、上に「つながっていない」の帯を出して 4 秒ごとに探し、
+  // 戻ったら止まっていた枠（claude-desk・autotube・ブックマーク）を読み直す（前は届かないだけで会社のモードに入っていた。2026-12-03 新幹線）
+  let lost = 0, lostT = 0, probing = false;
+  function officeProbe() {  // 会社の claude-desk のサーバーに届くか（合言葉は付けない。no-cors なので中身は見ず、つながったかだけ）
+    let o = ""; try { o = new URL(localStorage.getItem("officeDesk") || "").origin; } catch (e) { return Promise.resolve(false); }
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 3000);
+    return fetch(o + "/", { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(() => true, () => false).finally(() => clearTimeout(tm));
+  }
   function reloadFrames() {
     [$("deskFrame"), $("deskFrame2")].forEach((f) => {
       if (f.dataset.office) return;
@@ -579,20 +583,22 @@
     if (on && !lost) lost = Date.now();
     if (!on && lost) { lost = 0; reloadFrames(); }
     $("netBar").style.display = on ? "block" : "none";
-    if (on) $("netBar").textContent = `📵 tonzura につながっていません（${Math.round((Date.now() - lost) / 1000)} 秒・探しています）`;
+    if (on) $("netMsg").textContent = `📵 tonzura につながっていません（${Math.round((Date.now() - lost) / 1000)} 秒・探しています）`;
     clearTimeout(lostT); if (on) lostT = setTimeout(() => officeCheck(), 4000);
   }
+  $("netOffice").onclick = () => {  // 手で会社のモードへ（会社の URL をまだ入れていないとき・届くか分からないとき）
+    setLost(false); forceHome = false; office = true; document.body.classList.add("office"); setMode("desk");
+  };
   async function officeCheck() {
     if (probing) return; probing = true;
     try {
-      let home = await homeProbe(homeSeen ? 5000 : 2500);
-      for (let i = 0; !home && !homeSeen && !office && !forceHome && i < 2; i++) {  // 開いた直後は 3 回まで確かめてから
-        await new Promise((r) => setTimeout(r, 1500)); home = await homeProbe(4000);
-      }
+      const home = await homeProbe(lost ? 5000 : 3000);
       if (home && office) { location.reload(); return home; }  // 家に戻った
-      if (home) { homeSeen = true; setLost(false); return home; }
-      if (homeSeen || forceHome) { setLost(true); return home; }
-      if (!office) { office = true; document.body.classList.add("office"); setMode("desk"); }
+      if (home) { setLost(false); return home; }
+      if (!office && !forceHome && await officeProbe()) {  // 会社の LAN の中
+        setLost(false); office = true; document.body.classList.add("office"); setMode("desk"); return home;
+      }
+      if (!office) setLost(true);
       return home;
     } finally { probing = false; }
   }
