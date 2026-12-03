@@ -304,6 +304,7 @@
 </div>
 <div id="qr"><div id="qrImg"></div><div id="qrUrl"></div><div style="color:#888;font-size:13px">タップで閉じる</div></div>
 <div id="deskView"><iframe id="deskFrame" title="claude-desk" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe><iframe id="deskFrame2" title="claude-desk（totochi）" allow="microphone; clipboard-read; clipboard-write; autoplay"></iframe>
+<div id="netBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:50;background:#a33;color:#fff;font-size:13px;padding:3px 8px;text-align:center"></div>
 <div id="officeSet">🏢 会社のモード（tonzura に届きません）<br>会社の claude-desk の URL（合言葉の ?t= 付き。スマホのブラウザで開いているものを貼る。このスマホにだけ覚える）
 <input id="officeUrl" type="url" placeholder="https://192.168.2.…:8771/?t=…"><button id="officeOk">開く</button>
 <div style="margin-top:1.5em;display:flex;gap:0.6em;flex-wrap:wrap"><button id="officeRetry">🔄 もう一度 tonzura を探す</button><button id="officeHome">🏠 家のモードで開く</button></div>
@@ -555,18 +556,48 @@
   if (savedMode === "input" && !new URLSearchParams(location.search).get("mode")) savedMode = "bm";  // 前の「入力」はブックマークへ
   setMode(savedMode);
   // tonzura に届くか確かめる（届かなければ会社のモード。アプリの画面は Service Worker が覚えたものが出ている）
-  function homeProbe() {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 2500);
+  function homeProbe(ms = 2500) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
     return fetch(`/info?t=${encodeURIComponent(token)}`, { signal: ac.signal, cache: "no-store" }).then((r) => r.ok || r.status === 403, () => false).finally(() => clearTimeout(tm));
   }
   let forceHome = false;  // 「🏠 家のモードで開く」を押した（届かなくても会社のモードに入らない。読み直すまで）
-  function officeCheck() {
-    return homeProbe().then((home) => {
-      if (home && office) { location.reload(); return home; }  // 家に戻った
-      if (!home && !office && !forceHome) { office = true; document.body.classList.add("office"); setMode("desk"); }
-      return home;
+  // 会社のモードに入るのは、開いてから一度も tonzura に届いていないときだけ（3 回続けて届かない）。
+  // 一度届いたあとで切れたのは電車・トンネルなどの途切れとみて、上に「つながっていない」の帯を出して 4 秒ごとに探し、
+  // 戻ったら止まっていた枠（claude-desk・autotube・ブックマーク）を読み直す（前は 1 回 2.5 秒届かないだけで会社のモードに入り、
+  // 切れたあとはリモコンを開き直さないと戻らなかった。2026-12-03 新幹線）
+  let homeSeen = false, lost = 0, lostT = 0, probing = false;
+  function reloadFrames() {
+    [$("deskFrame"), $("deskFrame2")].forEach((f) => {
+      if (f.dataset.office) return;
+      if (f.hasAttribute("srcdoc")) { f.removeAttribute("srcdoc"); f.removeAttribute("src"); }
+      else if (f.src) f.src = f.src;
     });
+    if (document.body.classList.contains("desk")) deskLoad();
+    ["atFrame", "bmFrame"].forEach((id) => { const f = $(id); if (f.src) f.src = f.src; });
   }
+  function setLost(on) {
+    if (on && !lost) lost = Date.now();
+    if (!on && lost) { lost = 0; reloadFrames(); }
+    $("netBar").style.display = on ? "block" : "none";
+    if (on) $("netBar").textContent = `📵 tonzura につながっていません（${Math.round((Date.now() - lost) / 1000)} 秒・探しています）`;
+    clearTimeout(lostT); if (on) lostT = setTimeout(() => officeCheck(), 4000);
+  }
+  async function officeCheck() {
+    if (probing) return; probing = true;
+    try {
+      let home = await homeProbe(homeSeen ? 5000 : 2500);
+      for (let i = 0; !home && !homeSeen && !office && !forceHome && i < 2; i++) {  // 開いた直後は 3 回まで確かめてから
+        await new Promise((r) => setTimeout(r, 1500)); home = await homeProbe(4000);
+      }
+      if (home && office) { location.reload(); return home; }  // 家に戻った
+      if (home) { homeSeen = true; setLost(false); return home; }
+      if (homeSeen || forceHome) { setLost(true); return home; }
+      if (!office) { office = true; document.body.classList.add("office"); setMode("desk"); }
+      return home;
+    } finally { probing = false; }
+  }
+  setInterval(() => { if (!document.hidden && !office && !lost) officeCheck(); }, 15000);  // 見ている間は 15 秒ごとに届くか確かめる
+  window.addEventListener("online", () => { if (!office) officeCheck(); });
   $("officeRetry").onclick = () => {
     $("officeMsg").textContent = "探しています…";
     officeCheck().then((home) => { if (!home) $("officeMsg").textContent = `見つかりません（${new Date().toLocaleTimeString()}）。外なら Tailscale はオン？`; });
