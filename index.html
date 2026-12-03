@@ -602,7 +602,17 @@
       return home;
     } finally { probing = false; }
   }
-  setInterval(() => { if (!document.hidden && !office && !lost) officeCheck(); }, 15000);  // 見ている間は 15 秒ごとに届くか確かめる
+  // totochi の claude-desk（🧰 の橙）は tonzura を通って別の道で届くので、tonzura に届いていても totochi だけ途切れることがある。
+  // 開いている間は totochi にも届くか見て、途切れたあと戻ったら totochi の枠を読み直す（外で途切れたあと固まっていた。2026-12-03）
+  let totLost = false;
+  function totCheck() {
+    const f = $("deskFrame2"); if (!deskTot || !document.body.classList.contains("desk") || !f.src || f.hasAttribute("srcdoc")) return;
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
+    fetch(new URL(f.src).origin + "/", { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(() => true, () => false).finally(() => clearTimeout(tm))
+      .then((ok) => { if (!ok) totLost = true; else if (totLost) { totLost = false; f.src = f.src; } });
+  }
+  setInterval(() => { if (!document.hidden && !office && !lost) { officeCheck(); totCheck(); } }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !office) totCheck(); });  // 見ている間は 15 秒ごとに届くか確かめる
   window.addEventListener("online", () => { if (!office) officeCheck(); });
   $("officeRetry").onclick = () => {
     $("officeMsg").textContent = "探しています…";
