@@ -614,8 +614,30 @@
     fetch(new URL(f.src).origin + "/", { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(() => true, () => false).finally(() => clearTimeout(tm))
       .then((ok) => { if (!ok) totFail++; else { if (totFail >= 2) f.src = f.src; totFail = 0; } });  // 続けて 2 回届かなかったあと戻ったら
   }
-  setInterval(() => { if (!document.hidden && !office && !lost) { officeCheck(); totCheck(); } }, 15000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && !office) totCheck(); });  // 見ている間は 15 秒ごとに届くか確かめる
+  // claude-desk の枠が生きているか：枠に「生きてる？」（deskPing）を送り、3 秒で答え（deskPong）が無く、相手には届くなら読み直す。
+  // 寝起き・途切れのあと「つながらない」の画面のまま固まっていた（スマホを閉じている間に totochi が寝て起きると、上の totCheck は
+  // 失敗を数えないので読み直さない。2026-12-04）。答える claude-desk（2026-12-04 以降）から一度でも答えが来た PC だけで使う
+  const deskPongs = {};
+  window.addEventListener("message", (m) => { const id = m.data && m.data.deskPong; if (id) deskPongs[id] = 1; });
+  ["deskFrame", "deskFrame2"].forEach((id) => $(id).addEventListener("load", () => { $(id).dataset.t = Date.now(); }));
+  function deskAlive() {
+    const f = $(deskTot ? "deskFrame2" : "deskFrame"), key = "deskPong_" + (deskTot ? "totochi" : "tonzura");
+    if (office || lost || !document.body.classList.contains("desk") || !f.src || f.hasAttribute("srcdoc") || !f.contentWindow) return;
+    if (Date.now() - (+f.dataset.t || 0) < 20000) return;  // 読み込んで 20 秒は待つ
+    let origin; try { origin = new URL(f.src).origin; } catch (e) { return; }
+    const id = Math.random().toString(36).slice(2);
+    try { f.contentWindow.postMessage({ deskPing: id }, origin); } catch (e) { return; }  // 中が別の場所（エラーの画面）なら届かない
+    setTimeout(() => {
+      if (deskPongs[id]) { delete deskPongs[id]; try { localStorage.setItem(key, "1"); } catch (e) {} return; }
+      let known = ""; try { known = localStorage.getItem(key) || ""; } catch (e) {}
+      if (!known || f.hasAttribute("srcdoc")) return;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
+      fetch(origin + "/", { mode: "no-cors", signal: ac.signal, cache: "no-store" }).then(() => true, () => false).finally(() => clearTimeout(tm))
+        .then((ok) => { if (!ok) return; clog("desk", "claude-desk の枠が答えないので読み直す（" + key.slice(9) + "）"); f.dataset.t = Date.now(); f.src = f.src; });
+    }, 3000);
+  }
+  setInterval(() => { if (!document.hidden && !office && !lost) { officeCheck(); totCheck(); deskAlive(); } }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !office) { totCheck(); setTimeout(deskAlive, 1500); } });  // 見ている間は 15 秒ごとに届くか確かめる
   window.addEventListener("online", () => { if (!office) officeCheck(); });
   $("officeRetry").onclick = () => {
     $("officeMsg").textContent = "探しています…";
