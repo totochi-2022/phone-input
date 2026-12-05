@@ -86,7 +86,8 @@
   #bmPad .row { margin-top: 6px; }
   #bmPad .line { margin-top: 2px; }
   /* 長押しで使うボタン：押し続けてもボタンの文字が選ばれない・メニューが出ないように */
-  #send, #voClaude { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sendAi { background: #6b3fa0; }
+  #send, #sendAi, #voClaude { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   #bmPad #status { margin: 2px 0 0; font-size: 12px; }
   /* 上の端の帯：横になぞる（か押す）とマウス⇔キーボード */
   #bmSwitch { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 -12px; padding: 7px 0;
@@ -204,6 +205,7 @@
           resize: none; line-height: 1.3; max-height: calc(8 * 1.3em + 20px); overflow-y: auto;
           background: #222; color: #eee; border: 1px solid #444; border-radius: 8px; }
   .line #send { flex: 0 0 auto; padding: 10px 16px; }
+  .line #sendAi { flex: 0 0 auto; padding: 10px 12px; font-size: 18px; }
   .line .mic { flex: 0 0 auto; padding: 10px 14px; font-size: 20px; }
   .line .mic.rec { background: #c0392b; color: #fff; }
   .row label { white-space: normal; }
@@ -257,6 +259,7 @@
 <tr><td>🤖 Claude に頼む</td><td>1 回目に押す＝聞き始める。話し終わって 2 回目：短く押す＝割り込まずに頼む、長押し（0.5 秒で震えてすぐ終わる）＝割り込んで今すぐ読ませる。読み上げ・端末への切り替えは ⚙</td></tr>
 <tr><td>振る</td><td>はたく（手前・奥へ倒す）＝🤖 Claude に頼むへ（⚙ で使わない設定なら 🧰 claude-desk へ。🧰 claude-desk の画面でははたくと tonzura ⇔ totochi を入れ替え、🧰 をもう一度押しても同じ）、ひねる（縦の軸で手首を返す）＝▶ autotube へ、立てたまま 2 回回す（1.5 秒以内）＝🎮 操作へ。🎮 操作の画面では 回す（1 回）・背中をトンと叩くで マウス⇔キーボード（ひねるは操作の画面でも ▶ autotube へ）（⚙ でオンオフ。移ると震える：Claude＝長く 1 回、操作＝短く 2 回、autotube＝短く 3 回）</td></tr>
 <tr><td>送信</td><td>短く押す＝文字だけ打つ、長押し（0.5 秒で震えてすぐ送る）＝文字のあとに Enter。欄が空で長押しなら Enter だけ</td></tr>
+<tr><td>🤖（送信の右）</td><td>欄の文をテレビに打たずに tonzura の Claude に送る（🎤 の印付き）。短く押す＝割り込まずに頼む、長押し＝割り込んで今すぐ読ませる</td></tr>
 </table>
 <h3>窓・タブ（F7・F8・かな）</h3>
 <table>
@@ -334,6 +337,7 @@
   <button id="mic" class="mic">🎤</button>
   <textarea id="text" rows="1" lang="ja" enterkeyhint="send" autocomplete="off" placeholder="音声入力して「送信」"></textarea>
   <button id="send">送信</button>
+  <button id="sendAi" title="この文を tonzura の Claude（howm の常駐）に送る">🤖</button>
 </div>
 </div>
 <div id="status"></div>
@@ -1200,6 +1204,34 @@
     b.addEventListener("pointercancel", () => end(false));
     b.addEventListener("contextmenu", (e) => e.preventDefault());  // 長押しでメニューを出さない
     b.onclick = (e) => { if (e.detail === 0) sendText(false); };  // キーボード操作の click だけ（指は pointerup で送る）
+  }
+  // 🤖：欄の文をテレビに打つ代わりに tonzura の Claude（howm の常駐、🤖 Claude に頼むと同じ /claude）へ。印は 🎤（Gboard の音声入力が多い）。
+  // 短く押す＝割り込まずに頼む、長押し（0.5 秒で震えてすぐ）＝割り込んで今すぐ読ませる（🤖 Claude に頼むの 2 回目と同じ）
+  async function sendAi(cut) {
+    const text = $("text").value.trim();
+    if (!text) return;
+    $("text").value = ""; fitText();
+    try {
+      const r = await postJson("/claude", { text, jump: $("voJump").checked, speak: $("voSpeak").checked, cut });
+      status(cut ? "Claude に送りました（割り込み）" : "Claude に送りました");
+      if ($("voSpeak").checked) waitReply(r.since);
+    } catch (e) {
+      if (!$("text").value) { $("text").value = text; fitText(); }
+      status("失敗: " + e.message, true);
+    }
+  }
+  {
+    let t0 = 0, lt = null;
+    const b = $("sendAi");
+    b.addEventListener("pointerdown", () => {
+      t0 = Date.now();
+      lt = setTimeout(() => { t0 = 0; if (navigator.vibrate) navigator.vibrate(80); sendAi(true); }, 500);
+    });
+    const end = (go) => { clearTimeout(lt); if (go && t0) sendAi(false); t0 = 0; };
+    b.addEventListener("pointerup", () => end(true));
+    b.addEventListener("pointercancel", () => end(false));
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+    b.onclick = (e) => { if (e.detail === 0) sendAi(false); };
   }
   let taComposing = false;
   $("text").addEventListener("keydown", (e) => {  // スマホのキーボードの改行キー＝短く押したのと同じ（文字だけ）
