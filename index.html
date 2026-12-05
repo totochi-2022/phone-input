@@ -257,7 +257,7 @@
 <tr><td>英／あ</td><td>テレビの日本語入力をオフ／オン（PC キーボードの英字がひらがなになるとき）</td></tr>
 <tr><td>🎤</td><td>聞き取った文字を欄に入れるだけ。直してから「送信」</td></tr>
 <tr><td>🤖 Claude に頼む</td><td>1 回目に押す＝聞き始める。話し終わって 2 回目：短く押す＝割り込まずに頼む、長押し（0.5 秒で震えてすぐ終わる）＝割り込んで今すぐ読ませる。読み上げ・端末への切り替えは ⚙</td></tr>
-<tr><td>振る</td><td>はたく（手前・奥へ倒す）＝🤖 Claude に頼むへ（⚙ で使わない設定なら 🧰 claude-desk へ。🧰 claude-desk の画面でははたくと tonzura ⇔ totochi を入れ替え、🧰 をもう一度押しても同じ）、ひねる（縦の軸で手首を返す）＝▶ autotube へ、立てたまま 2 回回す（1.5 秒以内）＝🎮 操作へ。🎮 操作の画面では 回す（1 回）・背中をトンと叩くで マウス⇔キーボード（ひねるは操作の画面でも ▶ autotube へ）（⚙ でオンオフ。移ると震える：Claude＝長く 1 回、操作＝短く 2 回、autotube＝短く 3 回）</td></tr>
+<tr><td>振る</td><td>はたく（手前・奥へ倒す）＝🤖 Claude に頼むへ（⚙ で使わない設定なら 🧰 claude-desk へ。🧰 claude-desk の画面でははたくと tonzura ⇔ totochi を入れ替え、🧰 をもう一度押しても同じ）、ひねる（縦の軸で手首を返す）＝▶ autotube へ、立てたまま 2 回回す（1.5 秒以内）＝🎮 操作へ。🎮 操作の画面では 回す（1 回）・背中をトンと叩くで マウス⇔キーボード（ひねるは操作の画面でも ▶ autotube へ）（最初の割り当て。⚙ の「📳 振って画面を移る」で動きごと・画面ごとに変えられる、「なし」で止める。移ると震える：Claude＝長く 1 回、操作＝短く 2 回、autotube＝短く 3 回）</td></tr>
 <tr><td>送信</td><td>短く押す＝文字だけ打つ、長押し（0.5 秒で震えてすぐ送る）＝文字のあとに Enter。欄が空で長押しなら Enter だけ</td></tr>
 <tr><td>🤖（送信の右）</td><td>欄の文をテレビに打たずに tonzura の Claude に送る（🎤 の印付き）。短く押す＝割り込まずに頼む、長押し＝割り込んで今すぐ読ませる</td></tr>
 </table>
@@ -376,7 +376,10 @@
 </details>
 <h3 style="font-size:15px;color:#8ab4ff;margin:14px 0 6px">📳 振って画面を移る</h3>
 <div class="opts" style="display:flex;flex-direction:column;gap:10px;font-size:15px">
-  <label><input type="checkbox" id="shakeNav"> はたく（手前・奥へ倒す）＝🤖 Claude に頼む、ひねる＝▶ autotube、立てたまま 2 回回す＝🎮 操作</label>
+  <label><input type="checkbox" id="shakeNav"> スマホの動きで操作する（全部まとめてオン・オフ）</label>
+  <div id="motMap" style="font-size:13px"></div>
+  <div style="color:#888;font-size:12px">「回す」に何か割り当てた画面では、1 回目で動くので「2 回回す」は使えません。
+    <button id="motReset" style="width:auto;padding:3px 10px;font-size:12px;margin-left:4px">最初の割り当てに戻す</button></div>
   <label style="font-size:14px">感度 <span style="color:#888;font-size:12px">敏感</span> <input type="range" id="shakeTh" min="8" max="26" value="14" style="width:130px;vertical-align:middle"> <span style="color:#888;font-size:12px">鈍い</span>　<span id="shakeThV">14</span></label>
   <div style="color:#aaa;font-size:13px">🤖 Claude に頼むで話し終わったとき、2 回目を長押しすると割り込みで送る（Claude が作業中でも今すぐ読ませる。短く押すと順番待ち）</div>
 </div>
@@ -2189,6 +2192,53 @@
     // （Chrome は一度も画面に触れていないページでは震わせないので、断られたら記録に残す）
     let buzzNote = "";
     const buzz = (pat) => { let ok = false; try { ok = navigator.vibrate ? navigator.vibrate(pat) : false; } catch (e) {} buzzNote = ok ? "" : "（震わせられなかった）"; };
+    // 動きごと・画面ごとの割り当て（⚙ の表。スマホの localStorage motMap）。same＝ふだんと同じ
+    const MOVES = [["flick", "はたく（手前・奥へ倒す）"], ["twist", "ひねる（縦の軸で手首を返す）"], ["spin", "回す（立てたまま 1 回）"],
+                   ["spin2", "2 回回す（1.5 秒以内）"], ["tap", "トン（背中を叩く）"]];
+    const PLACES = [["any", "ふだん"], ["bm", "🎮 操作の画面"], ["desk", "🧰 claude-desk の画面"]];
+    const ACTS = [["none", "なし"], ["same", "ふだんと同じ"], ["claude", "🤖 Claude に頼む"], ["at", "▶ autotube"], ["bm", "🎮 操作"],
+                  ["desk", "🧰 claude-desk"], ["kb", "🖱⇔⌨ マウス・キーボード（操作の画面）"], ["swap", "tonzura⇔totochi（claude-desk の画面）"]];
+    const MOT_DEF = { flick: { any: "claude", bm: "same", desk: "swap" }, twist: { any: "at", bm: "same", desk: "same" },
+                      spin: { any: "none", bm: "kb", desk: "same" }, spin2: { any: "bm", bm: "same", desk: "same" },
+                      tap: { any: "none", bm: "kb", desk: "same" } };
+    let motMap = JSON.parse(JSON.stringify(MOT_DEF));
+    try { const m = JSON.parse(localStorage.getItem("motMap") || "null"); if (m) for (const [k] of MOVES) Object.assign(motMap[k], m[k] || {}); } catch (e) {}
+    const motSave = () => { try { localStorage.setItem("motMap", JSON.stringify(motMap)); } catch (e) {} };
+    const motPlace = () => document.body.classList.contains("bm") ? "bm" : document.body.classList.contains("desk") && !office ? "desk" : "any";
+    const motAct = (mv) => { const m = motMap[mv] || {}, v = m[motPlace()]; return !v || v === "same" ? (m.any || "none") : v; };
+    const motDo = (act, how) => {
+      const cur = motPlace();
+      if (act === "kb") {  // 操作の画面だけ
+        if (cur !== "bm") return;
+        const kb = !bmKb;
+        buzz(kb ? [200, 120, 200, 120, 200] : [700]);  // 見ずに使うことが多いので大きく：キーボード＝3 回、マウス＝長く 1 回
+        clog("motion", `振って移る：操作の画面で${how} → ${kb ? "⌨ キーボード" : "🖱 マウス"}${buzzNote}`);
+        bmSetKb(kb);
+        return;
+      }
+      if (act === "swap") {  // claude-desk の画面だけ
+        if (cur !== "desk") return;
+        deskSwap(); buzz(deskTot ? [80, 60, 80] : [80]);  // totochi＝短く 2 回、tonzura＝短く 1 回
+        clog("motion", `振って移る：${how} → claude-desk を ${deskTot ? "totochi" : "tonzura"} に${buzzNote}`);
+        return;
+      }
+      const go = { claude: ["test", [250]], at: ["at", [90, 90, 90, 90, 90]], bm: ["bm", [90, 90, 90]], desk: ["desk", [150, 100, 150]] }[act];
+      if (!go) return;
+      buzz(go[1]);
+      clog("motion", `振って移る：${how} → ${(ACTS.find((x) => x[0] === act) || [])[1]}${buzzNote}`);
+      setMode(go[0]);
+    };
+    const motDraw = () => {
+      const opt = (place, v) => ACTS.filter(([k]) => !(place === "any" && k === "same")).map(([k, t]) =>
+        `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
+      $("motMap").innerHTML = MOVES.map(([mv, name]) => `<div style="border-top:1px solid #333;padding:6px 0">
+        <div style="margin-bottom:4px">${name}</div>` + PLACES.map(([pl, pn]) =>
+        `<label style="display:flex;align-items:center;gap:6px;margin:2px 0 2px 10px"><span style="width:9em;color:#aaa">${pn}</span>
+         <select data-mv="${mv}" data-pl="${pl}" style="flex:1;font-size:13px;padding:3px">${opt(pl, motMap[mv][pl])}</select></label>`).join("") + "</div>").join("");
+      for (const el of $("motMap").querySelectorAll("select")) el.onchange = () => { motMap[el.dataset.mv][el.dataset.pl] = el.value; motSave(); };
+    };
+    motDraw();
+    $("motReset").onclick = () => { motMap = JSON.parse(JSON.stringify(MOT_DEF)); motSave(); motDraw(); };
     let g = null, peaks = { x: [], y: [] }, cool = 0, spin = false, spins = [], rotT = 0, lastTouch = 0;
     for (const ev of ["pointerdown", "pointerup"]) document.addEventListener(ev, () => { lastTouch = performance.now(); }, true);
     const shakeOnMotion = (e) => {
@@ -2198,80 +2248,36 @@
       g = g ? { x: g.x * 0.9 + ig.x * 0.1, y: g.y * 0.9 + ig.y * 0.1, z: g.z * 0.9 + ig.z * 0.1 } : { x: ig.x, y: ig.y, z: ig.z };
       const a = (e.acceleration && e.acceleration.x != null) ? e.acceleration : { x: ig.x - g.x, y: ig.y - g.y, z: ig.z - g.z };
       if (now < cool) return;
-      // 立てたまま回す（画面の面の中で回す。Android の Chrome では γ）を 1.5 秒以内に 2 回（向きは問わない）→ 🎮 操作
       const r = e.rotationRate || {}, ra = Math.abs(r.alpha || 0), rb = Math.abs(r.beta || 0), rg = Math.abs(r.gamma || 0);
-      // はたく（手前・奥へ倒す。Android の Chrome では α）を 1 回 → 🤖 Claude に頼む
-      if (!spin && ra > TH * 25 && ra > rb && ra > rg) {
-        spin = true; spins = []; peaks = { x: [], y: [] }; cool = now + 1200;
-        if (document.body.classList.contains("desk") && !office) {  // claude-desk の画面では tonzura ⇔ totochi を入れ替え
-          deskSwap(); buzz(deskTot ? [80, 60, 80] : [80]);  // totochi＝短く 2 回、tonzura＝短く 1 回
-          clog("motion", "振って移る：はたく → claude-desk を " + (deskTot ? "totochi" : "tonzura") + " に" + buzzNote);
-          return;
-        }
-        buzz([250]);
-        clog("motion", "振って移る：はたく → 🤖 Claude に頼む" + buzzNote);
-        setMode("test");
-        return;
-      }
-      // 🎮 操作の画面では 回す（γ）を 1 回でマウス⇔キーボード（画面は移らない。向きは問わない）
-      const inBm = document.body.classList.contains("bm");
-      const bmToggle = (how) => {
-        const kb = !bmKb;
-        peaks = { x: [], y: [] }; cool = now + 1000;
-        buzz(kb ? [200, 120, 200, 120, 200] : [700]);  // 見ずに使うことが多いので大きく：キーボード＝3 回、マウス＝長く 1 回
-        clog("motion", `振って移る：操作の画面で${how} → ${kb ? "⌨ キーボード" : "🖱 マウス"}${buzzNote}`);
-        bmSetKb(kb);
+      // 動き（はたく＝α・ひねる＝β・回す＝γ・2 回回す・トン）→ 今の画面の割り当て（⚙ の表）で動作。なしなら何もしない
+      const fire = (mv, how) => {
+        const act = motAct(mv);
+        if (!act || act === "none") return false;
+        peaks = { x: [], y: [] }; cool = now + (act === "kb" ? 1000 : 1200);
+        motDo(act, how);
+        return true;
       };
-      // （ひねるは 🎮 操作の画面でも ▶ autotube へ移る。切り替えは 回す と トン だけ）
-      if (!spin && inBm && rg > TH * 25 && rg > ra && rg > rb) {
-        spin = true; spins = []; bmToggle("回す");
+      if (!spin && ra > TH * 25 && ra > rb && ra > rg) { spin = true; spins = []; fire("flick", "はたく"); return; }
+      if (!spin && rb > TH * 25 && rb > ra && rb > rg) { spin = true; spins = []; fire("twist", "ひねる"); return; }
+      if (!spin && rg > TH * 25 && rg > ra && rg > rb) {
+        spin = true;
+        if (motAct("spin") !== "none") { spins = []; fire("spin", "回す"); return; }
+        spins.push(now);  // 回す（1 回）が「なし」の画面だけ 2 回回すを数える（1.5 秒以内、向きは問わない）
+        while (spins.length && now - spins[0] > 1500) spins.shift();
+        if (spins.length >= 2) { spins = []; fire("spin2", "2 回回す"); }
         return;
       }
-      // 🎮 操作の画面で背中をトンと叩く（画面に垂直な z だけ短く強く）→ マウス⇔キーボード。
-      // 画面に触れた直後（パッドのタップなど）の揺れは数えない
-      if (!spin && inBm && now - rotT > 400 && performance.now() - lastTouch > 500) {
+      if (spin && Math.max(ra, rb, rg) < 60) spin = false;
+      if (spin) return;  // 回している最中の揺れを数えない
+      // 背中をトンと叩く（画面に垂直な z だけ短く強く）。回した直後・画面に触れた直後（パッドのタップなど）の揺れは数えない
+      if (now - rotT > 400 && performance.now() - lastTouch > 500 && motAct("tap") !== "none") {
         const az = Math.abs(a.z || 0);
         if (az > TH * 0.3 && az < TH && Math.abs(a.x) < TH * 0.15 && Math.abs(a.y) < TH * 0.15 && Math.max(ra, rb, rg) < 60) {
-          bmToggle("トン");
+          fire("tap", "トン");
           return;
         }
       }
       if (Math.max(ra, rb, rg) > 60) rotT = now;
-      // ひねる（縦の軸で手首を返す。Android の Chrome では β）を 1 回 → ▶ autotube（左右に振るから変えた）
-      if (!spin && rb > TH * 25 && rb > ra && rb > rg) {
-        spin = true; spins = []; peaks = { x: [], y: [] }; cool = now + 1200;
-        buzz([90, 90, 90, 90, 90]);
-        clog("motion", "振って移る：ひねる → ▶ autotube" + buzzNote);
-        setMode("at");
-        return;
-      }
-      if (!spin && rg > TH * 25 && rg > ra && rg > rb) {
-        spin = true; spins.push(now);
-        while (spins.length && now - spins[0] > 1500) spins.shift();
-        if (spins.length >= 2) {
-          spins = []; peaks = { x: [], y: [] }; cool = now + 1200;
-          buzz([90, 90, 90]);
-          clog("motion", "振って移る：2 回回す → 🎮 操作" + buzzNote);
-          setMode("bm");
-          return;
-        }
-      } else if (spin && Math.max(ra, rb, rg) < 60) spin = false;
-      if (spin) return;  // 回している最中の揺れを「振る」と見ない
-      for (const k of []) {  // 振るはやめた（Claude に頼む＝はたく、autotube＝ひねる）。残りは使っていない
-        const v = a[k], pk = peaks[k];
-        if (Math.abs(v) <= TH) continue;
-        const sg = Math.sign(v);
-        if (!pk.length || pk[pk.length - 1].s !== sg) pk.push({ s: sg, t: now });
-        while (pk.length && now - pk[0].t > 1000) pk.shift();
-        if (pk.length >= 3) {
-          peaks = { x: [], y: [] }; cool = now + 1200;
-          const mode = k === "x" ? "at" : "test";
-          buzz([90, 90, 90, 90, 90]);
-          clog("motion", "振って移る：" + (k === "x" ? "左右 → ▶ autotube" : "上下 → 🤖 Claude に頼む") + buzzNote);
-          setMode(mode);
-          return;
-        }
-      }
     };
     window.addEventListener("devicemotion", shakeOnMotion);
     // autotube・ブックマークの枠（別のポート＝別サイト）に触ると、Chrome は傾きの知らせを触った枠にしか渡さない。
