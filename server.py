@@ -1308,6 +1308,18 @@ class Handler(BaseHTTPRequestHandler):
                     hold = [int(c) for c in b.get("hold", [])]
                     code = int(b.get("code", 0))
                     mods = [int(m) for m in b.get("mods", [])]
+                    # ページを戻る・進む（Alt＋←／→）は、手前が Brave なら拡張機能から Brave に直接頼む（tvfs hist）。
+                    # キーだとページ（動画のプレーヤー）が先に受け取り、← を「数秒戻す」に使って止めたり、戻る先がボタンと違ったりした
+                    if not hold and mods == [56] and code in (105, 106):
+                        env = {**os.environ, "WAYLAND_DISPLAY": "wayland-0", "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
+                        try:
+                            if subprocess.run(["wlrctl", "toplevel", "find", "app_id:brave-browser", "state:active"], env=env,
+                                              timeout=2).returncode == 0 and subprocess.run(
+                                    [str(Path.home() / ".local/bin/tvfs"), "hist", "back" if code == 105 else "fwd"], env=env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode == 0:
+                                return self._reply(200, b"ok")
+                        except (OSError, subprocess.SubprocessError):
+                            pass  # 使えなければ今までどおりキーで
                     if not all(c in UInputKeyboard.CODES for c in [code, *hold, *mods]):
                         return self._reply(400, b"unknown key")
                     for c in hold:
