@@ -1994,9 +1994,28 @@
       pcConsume();
       return;
     }
-    enqueue(() => post("/kbd", { code, mods: [] }));  // 修飾キーはもう押してあるので、そのキーだけ送る
-    pcConsume();
+    // 普通のキーは本物のキーボードと同じく、指を置いている間押したまま（長押しで OS がキーを繰り返す）。修飾キーはもう押してある
+    try { b.setPointerCapture(e.pointerId); } catch (_) {}
+    pcRepDown(e.pointerId, code);
   });
+  const pcRep = new Map();  // 押したままの普通のキー：pointerId → code
+  let pcRepTimer = null;
+  function pcRepDown(id, code) {
+    pcRep.set(id, code);
+    enqueue(() => post("/kbd", { op: "rdown", code }));
+    // 押している間は 0.3 秒ごとに合図（来なくなったらサーバーが 1.2 秒で離す。離した知らせが届かないとき用）
+    if (!pcRepTimer) pcRepTimer = setInterval(() => post("/kbd", { op: "rping" }).catch(() => {}), 300);
+  }
+  const pcRepUp = (e) => {
+    const code = pcRep.get(e.pointerId);
+    if (code === undefined) return;
+    pcRep.delete(e.pointerId);
+    enqueue(() => post("/kbd", { op: "rup", code }));
+    if (!pcRep.size && pcRepTimer) { clearInterval(pcRepTimer); pcRepTimer = null; }
+    pcConsume();
+  };
+  window.addEventListener("pointerup", pcRepUp);
+  window.addEventListener("pointercancel", pcRepUp);
   // F7・F8・かなは、その指を離したら離す（キーの外で離しても・タッチが取り消されても）
   const pcTouchEnd = (e) => {
     const code = pcTouch.get(e.pointerId);

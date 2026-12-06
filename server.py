@@ -389,18 +389,30 @@ def make_ukbd():
 
 ukbd = make_ukbd()
 last_kbd = 0.0
+rep_keys = set()  # 長押しで押したままの普通のキー（rdown〜rup）
+last_rep = 0.0
 last_mouse = time.time()  # 最後に /mouse を受けた時刻。押しっぱなしの安全装置用
 
 
 def watchdog():
     """ボタンを押したまま 4 秒スマホから何も来なければ離す（指を離した通知が届かなかったとき用。
     押している間、スマホは 1 秒ごとに ping を送ってくる）"""
+    n = 0
     while True:
-        time.sleep(1)
+        time.sleep(0.25)
+        n += 1
+        # 長押しで押したままの普通のキー（OS が繰り返す）は、rping が 1.2 秒来なければすぐ離す（離した知らせが届かないと文字が続くので短く）
+        if ukbd and rep_keys and time.time() - last_rep > 1.2:
+            for c in list(rep_keys):
+                ukbd.hold(c, False)
+            rep_keys.clear()
+        if n % 4:
+            continue
         if umouse and umouse.held and time.time() - last_mouse > 4:
             umouse.release_all()
         if ukbd and ukbd.held and time.time() - last_kbd > 4:
             ukbd.release_all()
+            rep_keys.clear()
 
 
 def mouse_move(dx, dy):
@@ -1360,12 +1372,26 @@ class Handler(BaseHTTPRequestHandler):
                 op = data.get("op", "press")
                 if op == "ping":  # 修飾キーを押したままの間、1 秒ごとに来る
                     return self._reply(200, b"ok")
+                global last_rep
+                if op == "rping":  # 普通のキーを押したままの間、0.3 秒ごとに来る
+                    last_rep = time.time()
+                    return self._reply(200, b"ok")
                 code = int(data.get("code", 0))
                 mods = [int(m) for m in data.get("mods", [])]
                 if op in ("down", "up"):
                     if code not in UInputKeyboard.CODES:
                         return self._reply(400, b"unknown key")
                     ukbd.hold(code, op == "down")
+                    return self._reply(200, b"ok")
+                if op in ("rdown", "rup"):  # 普通のキーの長押し：本物のキーボードと同じく押したまま（繰り返しは OS がする）
+                    if code not in UInputKeyboard.CODES:
+                        return self._reply(400, b"unknown key")
+                    if op == "rdown":
+                        last_rep = time.time()
+                        rep_keys.add(code)
+                    else:
+                        rep_keys.discard(code)
+                    ukbd.hold(code, op == "rdown")
                     return self._reply(200, b"ok")
                 if not all(c in UInputKeyboard.CODES for c in [code, *mods]):
                     return self._reply(400, b"unknown key")
