@@ -824,14 +824,14 @@
   }
   let voGen = 0, voAudio = null;
   function voStop() { voGen++; if (voAudio) { voAudio.pause(); voAudio = null; } if (voOut() === "tv") post("/say", { parts: [] }).catch(() => {}); }
-  async function waitReply(since) {
+  async function waitReply(since, target) {
     const gen = ++voGen;
     $("voReply").textContent = "返事を待っています…";
     let fails = 0, speaking = Promise.resolve();
     for (let i = 0; i < 300 && gen === voGen; i++) {  // 2 秒ごと、最大 10 分
       await new Promise((ok) => setTimeout(ok, 2000));
       try {
-        const r = await postJson("/reply", { since });
+        const r = await postJson("/reply", { since, target });
         fails = 0;
         if (r.text) {
           const t = r.text;  // 前の返事を読み終わってから次を読む（重ならないように）
@@ -1208,16 +1208,17 @@
     b.addEventListener("contextmenu", (e) => e.preventDefault());  // 長押しでメニューを出さない
     b.onclick = (e) => { if (e.detail === 0) sendText(false); };  // キーボード操作の click だけ（指は pointerup で送る）
   }
-  // 🤖：欄の文をテレビに打つ代わりに tonzura の Claude（howm の常駐、🤖 Claude に頼むと同じ /claude）へ。印は 🎤（Gboard の音声入力が多い）。
-  // 短く押す＝割り込まずに頼む、長押し（0.5 秒で震えてすぐ）＝割り込んで今すぐ読ませる（🤖 Claude に頼むの 2 回目と同じ）
+  // 🤖：欄の文をテレビに打つ代わりに、tonzura の軽い常駐の会話（~/work/conversation、Haiku、claude-conv.service）へ。印は 🎤🔊
+  // （Gboard の音声入力が多い。返事はいつもずんだもんが読む。鳴らす先は ⚙ のスマホ／テレビ）。端末へは切り替えない。
+  // 前は howm の常駐の Claude（🤖 Claude に頼むと同じ）へ送っていた（2026-12-08 ユーザー「テレビの操作の画面から送る言葉はこちらで受ける」）
   async function sendAi(cut) {
     const text = $("text").value.trim();
     if (!text) return;
     $("text").value = ""; fitText();
     try {
-      const r = await postJson("/claude", { text, jump: $("voJump").checked, speak: $("voSpeak").checked, cut });
-      status(cut ? "Claude に送りました（割り込み）" : "Claude に送りました");
-      if ($("voSpeak").checked) waitReply(r.since);
+      const r = await postJson("/claude", { text, target: "conv", speak: true, cut: false });
+      status("conversation に送りました");
+      waitReply(r.since, "conv");
     } catch (e) {
       if (!$("text").value) { $("text").value = text; fitText(); }
       status("失敗: " + e.message, true);

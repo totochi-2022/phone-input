@@ -492,6 +492,13 @@ def wlrctl(args):
 
 # 音声で頼む（/claude）の返事を読み上げる：常駐の Claude の会話の記録（jsonl）から返事を取り、VOICEVOX（ずんだもん）で声にする
 CLAUDE_PROJ = Path.home() / ".claude/projects/-home-motoki-work-howm"
+# 送り先の会話（/claude・/reply の target）。conv＝~/work/conversation の軽い常駐の会話（Haiku、claude-conv.service。🎮 操作の 🤖 から）
+CLAUDE_DIRS = {"howm": Path.home() / "work/howm", "conv": Path.home() / "work/conversation"}
+
+
+def claude_proj(target):
+    d = CLAUDE_DIRS.get(target or "howm", CLAUDE_DIRS["howm"])
+    return Path.home() / ".claude/projects" / str(d).replace("/", "-")
 VOICEVOX = "http://127.0.0.1:50021"
 ZUNDAMON = 3  # VOICEVOX の話者番号（ずんだもん ノーマル）
 
@@ -502,10 +509,10 @@ def claude_reply(since):
     return r[0] if r else None
 
 
-def claude_reply_ts(since):
+def claude_reply_ts(since, target="howm"):
     """claude_reply と同じで、(文字, その返事の UNIX 時刻)。まだなら None"""
     from datetime import datetime
-    files = sorted(CLAUDE_PROJ.glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
+    files = sorted(claude_proj(target).glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
     if not files:
         return None
     f = files[-1]
@@ -707,12 +714,12 @@ def claude_status():
     return rows
 
 
-def claude_sock():
-    """常駐の Claude（~/work/howm）の dtach のソケット。無ければ空"""
+def claude_sock(target="howm"):
+    """常駐の Claude（~/work/howm。target が conv なら ~/work/conversation）の dtach のソケット。無ければ空"""
     tasks = Path.home() / ".claude_plugin/scripts/claude-tasks"
     if not tasks.exists():
         return ""
-    sock = subprocess.run([str(tasks), "sock", str(Path.home() / "work/howm")], capture_output=True,
+    sock = subprocess.run([str(tasks), "sock", str(CLAUDE_DIRS.get(target or "howm", CLAUDE_DIRS["howm"]))], capture_output=True,
                           text=True).stdout.strip()
     return sock if sock and Path(sock).is_socket() else ""
 
@@ -1161,15 +1168,17 @@ class Handler(BaseHTTPRequestHandler):
                 mark = ("" if data.get("plain") else "🎤") + ("🔊" if data.get("speak") else "")
                 # Claude が作業中なら、たいてい言い足りなかった続き。➕ の印を付け、Enter の代わりに Ctrl+X Ctrl+S（今すぐ送る、
                 # chat:sendNow）で割り込んで、前の頼みごとと合わせて読ませる
-                busy = data.get("cut", True) and claude_history(1).get("working")  # cut＝画面の「続きは割り込む」
+                target = "conv" if data.get("target") == "conv" else "howm"
+                # cut＝画面の「続きは割り込む」。conv（軽い会話）は作業中かを見ずに、いつも割り込まずに送る
+                busy = target == "howm" and data.get("cut", True) and claude_history(1).get("working")
                 if busy:
                     mark += "➕"
                 if mark:
                     text = mark + " " + text
-                sock = claude_sock()
+                sock = claude_sock(target)
                 if not sock:
-                    return self._reply(500, "常駐の Claude が見つかりません".encode())
-                left = claude_leftover()
+                    return self._reply(500, ("常駐の Claude が見つかりません" + ("（conversation。systemctl --user status claude-conv）" if target == "conv" else "")).encode())
+                left = claude_leftover() if target == "howm" else None
                 if left:  # 打ちかけの文があると後ろにつながって一緒に送られる（/compact の後ろに次の頼みごとが付いたことがある）
                     return self._reply(409, ("端末の入力欄に打ちかけの文が残っています：「" + left[:60] +
                                              "」。端末で消すか送ってから、もう一度").encode())
@@ -1187,7 +1196,7 @@ class Handler(BaseHTTPRequestHandler):
                     subprocess.Popen([str(wf), "ttyd"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return self._reply(200, json.dumps({"since": since}).encode(), "application/json")
             elif path == "/reply":  # /claude で頼んだあとの Claude の返事（読み上げ向けに整えたもの）。まだなら text は null
-                r = claude_reply_ts(float(data.get("since", 0)))
+                r = claude_reply_ts(float(data.get("since", 0)), "conv" if data.get("target") == "conv" else "howm")
                 text, ts = r if r else (None, 0)
                 # 返事の最後に「⏩続く」＝先に返事だけ返して作業を続けている（Stop フック claude-continue-hook）。画面はこのあとも待つ
                 cont = bool(text) and "⏩続く" in text.rstrip()[-40:]
