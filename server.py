@@ -823,7 +823,7 @@ def claude_esc_only(lines):
     tail = [ln for ln in lines[-20:] if ln.strip()]
     if not tail or not re.search(r"Esc to (cancel|close|exit|go back)", tail[-1] if len(tail) < 2 else " ".join(tail[-2:])):
         return None
-    top = max((i for i, ln in enumerate(lines) if ln.strip() and set(ln.strip()) <= set("▔─━")), default=len(lines) - 12)
+    top = max((i for i, ln in enumerate(lines) if is_rule(ln, "▔─━")), default=len(lines) - 12)
     region = [ln.strip() for ln in lines[top + 1:] if ln.strip()]
     return {"screen": "\n".join(region), "title": region[0] if region else "", "desc": region[1:], "code": "", "note": [],
             "question": "", "options": []}
@@ -836,7 +836,7 @@ def claude_menu(lines):
     foot = next((i for i in range(len(lines) - 1, -1, -1) if "Enter to select" in lines[i]), None)
     if foot is None:
         return None
-    top = next((i for i in range(foot - 1, -1, -1) if lines[i].strip() and set(lines[i].strip()) <= set("▔─━")), None)
+    top = next((i for i in range(foot - 1, -1, -1) if is_rule(lines[i], "▔─━")), None)
     if top is None:
         return None
     title, desc, opts = "", [], []
@@ -858,6 +858,13 @@ def claude_menu(lines):
             "note": [], "question": "", "menu": True, "sel": sel, "options": [{"n": o["n"], "label": o["label"]} for o in opts]}
 
 
+def is_rule(line, chars="─"):
+    """横線の行か。/rename のあと入力欄の上の線は「──── 名前 ─」と名前が挟まるので、
+    線の字で始まって線の字で終わり、線の字が 10 個以上なら横線とみなす"""
+    t = line.strip()
+    return bool(t) and t[0] in chars and t[-1] in chars and sum(c in chars for c in t) >= 10 and (set(t) <= set(chars) or "  " not in t)
+
+
 def claude_leftover():
     """入力欄に打ちかけの文（普通の色、おすすめではない）が残っていればその文。続けて送ると後ろにつながって一緒に送られる"""
     import re
@@ -871,7 +878,7 @@ def claude_leftover():
         return None
     plain = [re.sub(r"\x1b\[[0-9;]*m", "", ln) for ln in raw]
     for i in range(len(plain) - 1, 0, -1):
-        if plain[i].lstrip().startswith("❯") and set(plain[i - 1].strip()) <= set("─") and plain[i - 1].strip():
+        if plain[i].lstrip().startswith("❯") and is_rule(plain[i - 1]):
             text = plain[i].lstrip()[1:].strip()
             if not text:
                 return None
@@ -897,7 +904,7 @@ def claude_suggestion():
         return None
     plain = [re.sub(r"\x1b\[[0-9;]*m", "", ln) for ln in raw]
     for i in range(len(plain) - 1, 0, -1):
-        if plain[i].lstrip().startswith("❯") and set(plain[i - 1].strip()) <= set("─") and plain[i - 1].strip():
+        if plain[i].lstrip().startswith("❯") and is_rule(plain[i - 1]):
             text = plain[i].lstrip()[1:].strip()
             # 操作の案内（待ちの列があるとき・空のとき）はおすすめではない
             if not text or re.match(r"(Press |Try |ctrl\+|esc |\? for)", text, re.I):
