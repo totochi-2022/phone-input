@@ -1,5 +1,7 @@
 # phone-input
 
+> **移りました（2026-12-10）**: このリポジトリの中身は、コミットの歴史ごと [totochi-2022/remocon-android](https://github.com/totochi-2022/remocon-android) の `web/` に移りました（Android のアプリ「リモコン+」と 1 つのリポジトリに）。これからの更新はそちらだけです。ここは消さずに残しています。
+
 スマホのブラウザから、Linux（Wayland）の PC で**今フォーカスしているウィンドウ**に文字・キー・マウス操作を送るページ。
 テレビにつないだ PC を、ソファーからスマホの音声入力で操作するために作った（作者は Raspberry Pi 5 + labwc で使用）。
 
